@@ -9,7 +9,7 @@ Originally developed as a practical coding interview exercise, the project explo
 - **Inventory management:** register and retrieve products, increase and deduct stock, and find products below a stock threshold.
 - **Order processing:** validate product existence and availability, calculate order totals, reject duplicate order identifiers and preserve inventory when stock validation fails.
 - **Sales reporting:** retrieve orders, calculate total revenue and quantities sold, rank products by sales quantity, and find orders containing a product.
-- **Concurrency:** coordinate overlapping orders using product-level locks while allowing orders involving disjoint products to proceed independently.
+- **Concurrency:** coordinate order processing and stock updates using shared product-level locks, allowing operations on disjoint products to proceed independently; use concurrent repositories and volatile stock for memory visibility.
 - **Testing:** JUnit 5 tests using real in-memory repositories, including concurrent order submission scenarios.
 
 ## Technology stack
@@ -22,7 +22,8 @@ Originally developed as a practical coding interview exercise, the project explo
 | `BigDecimal` | Monetary calculations |
 | `UUID` | Product and order identifiers |
 | `ConcurrentHashMap` | Concurrent map operations and lock registry |
-| `ReentrantLock` | Fine-grained locking |
+| `ReentrantLock` | Fine-grained, reentrant locking by product |
+| `volatile` | Visibility of stock updates across threads |
 | `ExecutorService`, `Callable`, `Future`, `CountDownLatch` | Concurrent test execution |
 
 ## Architecture
@@ -38,6 +39,8 @@ flowchart TD
     OSI --> PS
     OSI --> OR[OrderRepository]
     PSI --> PR[ProductRepository]
+    OSI --> PLM[ProductLockManager]
+    PSI --> PLM
     IOR[InMemoryOrderRepositoryImpl] -. implements .-> OR
     IPR[InMemoryProductRepositoryImpl] -. implements .-> PR
     OSI --> D[Domain model]
@@ -61,6 +64,7 @@ src/
 │   └── service/
 │       ├── ProductService.java
 │       ├── ProductServiceImpl.java
+│       ├── ProductLockManager.java
 │       ├── OrderService.java
 │       ├── OrderServiceImpl.java
 │       ├── ReportingService.java
@@ -81,7 +85,7 @@ src/
 
 ## Concurrency strategy
 
-A service-wide `synchronized` method is a simple way to serialize order creation, but it also blocks unrelated orders. The current design instead uses a lock registry keyed by product identifier.
+A service-wide `synchronized` method is a simple way to serialize order creation, but it also blocks unrelated orders. The current design instead uses a shared `ProductLockManager` with a lock registry keyed by product identifier. The same manager is injected into `OrderServiceImpl` and `ProductServiceImpl`.
 
 ```java
 private final Map<ProductId, ReentrantLock> productLocks =
@@ -112,6 +116,12 @@ flowchart TD
 
 Consistent lock ordering prevents circular waits between product locks when all participating threads follow the same acquisition protocol. Atomic `ConcurrentHashMap.putIfAbsent()` in the order repository protects against duplicate insertion, including requests that lock different products.
 
+### Stock updates and memory visibility
+
+Both `increaseStockProduct()` and `releaseStockProduct()` acquire the lock for the corresponding product before reading and modifying its stock. Because the locks are reentrant, order processing can acquire multiple product locks and subsequently call `ProductServiceImpl` without blocking itself when it reacquires a lock it already holds.
+
+Both in-memory repositories use `ConcurrentHashMap`, and registration uses atomic `putIfAbsent()` to reject duplicate identifiers. The mutable stock field in `Product` is declared `volatile` so that readers can observe updates without acquiring a lock. Volatile provides memory visibility, not atomicity for compound read-modify-write operations; those operations rely on the shared product locks.
+
 ### Example
 
 | Order | Products | Expected locking behaviour |
@@ -122,7 +132,7 @@ Consistent lock ordering prevents circular waits between product locks when all 
 
 ## Testing
 
-Tests exercise inventory operations, stock boundaries, order creation and retrieval, rejection of insufficient stock, revenue calculation, sales aggregation, rankings and order filtering. Real in-memory implementations are used to verify interactions and actual state changes without external services.
+The test suite contains 15 JUnit 5 tests: 6 for inventory management, 4 for order processing and 5 for reporting. Tests exercise inventory operations, stock boundaries, order creation and retrieval, rejection of insufficient stock, revenue calculation, sales aggregation, rankings and order filtering. Real in-memory implementations are used to verify interactions and actual state changes without external services.
 
 The concurrent order test submits two orders that are individually valid but jointly exceed available inventory:
 
@@ -155,11 +165,11 @@ The project is a library-style exercise driven through service APIs and tests, r
 
 This is an educational in-memory implementation, not a production-ready transactional system.
 
-- Product-level locking protects order creation through a shared `OrderServiceImpl` instance. Direct stock modifications and multiple service instances require a shared locking protocol.
+- Product-level locking coordinates order creation and stock updates performed through services sharing the same `ProductLockManager` within a single JVM. Direct calls to public stock mutation methods on `Product` can bypass this protocol; separate JVMs do not share these locks.
 - Saving an order and deducting stock are separate operations; unexpected failures do not have transactional rollback. Readers may observe an order before stock deduction finishes.
-- Concurrent collections protect individual map operations, not the mutable state of stored products or a consistent multi-product reporting snapshot.
+- Concurrent collections protect individual map operations, and volatile stock provides visibility of individual updates. Neither guarantees a consistent multi-product snapshot; returned product references remain mutable.
 - The lock registry retains entries for product IDs encountered during processing.
-- Further tests should verify duplicate concurrent requests, independent-order parallelism, lock release after failure and broader contention scenarios.
+- Further tests could verify duplicate concurrent requests, independent-order parallelism, concurrent stock updates, lock release after failure and broader contention scenarios.
 - Reporting edge cases, including ranking ties, invalid limits and cumulative quantity overflow, can be hardened further.
 
 For production use, database transactions, appropriate isolation or locking, idempotency and durable persistence would need to be considered.
