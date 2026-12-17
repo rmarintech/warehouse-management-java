@@ -8,7 +8,7 @@ public class Product {
     private final ProductId productId;
     private final String name;
     private final BigDecimal price;
-    private Long stock;
+    private volatile Long stock;
 
     public Product(ProductId productId, String name, BigDecimal price, Long stock) {
         this.productId = Objects.requireNonNull(productId);

@@ -12,12 +12,13 @@ public class OrderServiceImpl implements OrderService {
 
     private final OrderRepository orderRepository;
     private final ProductService productService;
+    private final ProductLockManager productLockManager;
 
-    private final Map<ProductId, ReentrantLock> productLocks = new ConcurrentHashMap<>();
 
-    public OrderServiceImpl(ProductService productService, OrderRepository orderRepository) {
+    public OrderServiceImpl(ProductService productService, OrderRepository orderRepository, ProductLockManager productLockManager) {
         this.productService = Objects.requireNonNull(productService);
         this.orderRepository = Objects.requireNonNull(orderRepository);
+        this.productLockManager = Objects.requireNonNull(productLockManager);
     }
 
     @Override
@@ -37,6 +38,7 @@ public class OrderServiceImpl implements OrderService {
         return orderRepository.existOrder(orderId);
     }
 
+    @Override
     //public synchronized Order createOrder(OrderId orderId, Map<ProductId, ProductQuantity> orderLines) {
     public  Order createOrder(OrderId orderId, Map<ProductId, ProductQuantity> orderLines) {
         Objects.requireNonNull(orderId);
@@ -46,8 +48,6 @@ public class OrderServiceImpl implements OrderService {
             throw new IllegalArgumentException("orderLines must not be empty");
         }
 
-
-
         Map<ProductId, ProductQuantity> validatedOrderLines = Map.copyOf(orderLines);
 
         List<ProductId> sortedIds = new ArrayList<>(validatedOrderLines.keySet());
@@ -56,7 +56,8 @@ public class OrderServiceImpl implements OrderService {
         List<ReentrantLock> acquiredLocks = new ArrayList<>();
         try {
             for (ProductId productId : sortedIds){
-                ReentrantLock lock = productLocks.computeIfAbsent(productId, id -> new ReentrantLock());
+
+                ReentrantLock lock = productLockManager.getLock(productId);
                 lock.lock();
                 acquiredLocks.add(lock);
             }

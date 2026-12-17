@@ -3,11 +3,14 @@ package com.interview.warehouse.repository;
 import com.interview.warehouse.model.Product;
 import com.interview.warehouse.model.ProductId;
 
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class InMemoryProductRepositoryImpl implements ProductRepository {
 
-    private final Map<ProductId, Product> products = new HashMap<>();
+    private final Map<ProductId, Product> products = new ConcurrentHashMap<>();
 
     @Override
     public boolean existsProduct(ProductId productId) {

@@ -24,14 +24,16 @@ class ReportingServiceTest {
 
     private ProductRepository productRepository;
     private OrderRepository orderRepository;
+    private ProductLockManager productLockManager;
 
     @BeforeEach
     public void setUp() {
+        productLockManager = new ProductLockManager();
         productRepository = new InMemoryProductRepositoryImpl();
-        productService = new ProductServiceImpl(productRepository);
+        productService = new ProductServiceImpl(productRepository, productLockManager);
 
         orderRepository = new InMemoryOrderRepositoryImpl();
-        orderService = new OrderServiceImpl(productService, orderRepository);
+        orderService = new OrderServiceImpl(productService, orderRepository, productLockManager);
 
         reportingService = new ReportingServiceImpl(orderService, productService);
     }

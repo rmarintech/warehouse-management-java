@@ -6,13 +6,17 @@ import com.interview.warehouse.repository.ProductRepository;
 
 import java.math.BigDecimal;
 import java.util.*;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
 
 
 public class ProductServiceImpl implements ProductService {
     private final ProductRepository productRepository;
+    private final ProductLockManager productLockManager;
 
-    public ProductServiceImpl(ProductRepository productRepository) {
+    public ProductServiceImpl(ProductRepository productRepository, ProductLockManager productLockManager) {
         this.productRepository = Objects.requireNonNull(productRepository);
+        this.productLockManager = Objects.requireNonNull(productLockManager);
     }
 
     @Override
@@ -31,17 +35,30 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public Product increaseStockProduct(ProductId productId, Long stock) {
-        Product product = getProduct(productId);
-        product.increaseStock(stock);
-        return product;
+
+        ReentrantLock lock = productLockManager.getLock(productId);
+        lock.lock();
+        try {
+            Product product = getProduct(productId);
+            product.increaseStock(stock);
+            return product;
+        } finally {
+            lock.unlock();
+        }
     }
 
     @Override
     public Product releaseStockProduct(ProductId productId, Long stock) {
 
-        Product product = getProduct(productId);
-        product.releaseStock(stock);
-        return product;
+        ReentrantLock lock = productLockManager.getLock(productId);
+        lock.lock();
+        try {
+            Product product = getProduct(productId);
+            product.releaseStock(stock);
+            return product;
+        } finally {
+            lock.unlock();
+        }
     }
 
     @Override

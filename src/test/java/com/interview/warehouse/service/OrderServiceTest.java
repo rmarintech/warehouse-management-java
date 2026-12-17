@@ -19,13 +19,15 @@ class OrderServiceTest {
     private OrderRepository orderRepository;
     private ProductService productService;
     private ProductRepository productRepository;
+    private ProductLockManager productLockManager;
 
     @BeforeEach
     void setUp() {
+        productLockManager = new ProductLockManager();
         productRepository = new InMemoryProductRepositoryImpl();
-        productService = new ProductServiceImpl(productRepository);
+        productService = new ProductServiceImpl(productRepository, productLockManager);
         orderRepository = new InMemoryOrderRepositoryImpl();
-        orderService = new OrderServiceImpl(productService, orderRepository);
+        orderService = new OrderServiceImpl(productService, orderRepository, productLockManager);
     }
 
     private Product registerProduct(String name, BigDecimal price, Long stock) {

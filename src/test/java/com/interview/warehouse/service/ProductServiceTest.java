@@ -22,11 +22,13 @@ class ProductServiceTest {
 
     private ProductRepository productRepository;
     private ProductService productService ;
+    private ProductLockManager productLockManager;
 
     @BeforeEach
     void setUp() {
+        productLockManager = new ProductLockManager();
          productRepository = new InMemoryProductRepositoryImpl();
-         productService = new ProductServiceImpl(productRepository);
+         productService = new ProductServiceImpl(productRepository, productLockManager);
     }
 
     @Test
